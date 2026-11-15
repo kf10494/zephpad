@@ -32,6 +32,20 @@ AIツールへの入力や承認操作を簡単にすることを主目的とし
 
 ![実装基板の裏面とバッテリー](hardware/images/03_assembled_pcb_back.jpg)
 
+### 部品表
+
+数量はすべてzephpad 1台分です。
+
+| 部品名 | 基板上の記号 | メーカー・型番／仕様 | 数量 | 参考購入先 |
+| --- | --- | --- | ---: | --- |
+| マイコンボード | U1 | Seeed Studio **XIAO nRF52840** | 1個 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g117341/) |
+| キースイッチ | SW1～SW4 | Kailh **Super Speed Silver**（Cherry MX互換・銀軸・リニア） | 4個 | [遊舎工房](https://shop.yushakobo.jp/products/4280?variant=43583544262887) |
+| ロータリーエンコーダ | RE1 | アルプスアルパイン **EC12E24404A6** | 1個 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g129600/) |
+| LED | D1 | OptoSupply **OSG8HA3Z74A**（黄緑）、φ3 mm | 1個 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g111637/) |
+| LED電流制限抵抗 | R1 | FAITHFUL LINK **CF25J1KB**／炭素皮膜抵抗・1 kΩ・1/4 W・±5% | 1本 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g125102/) |
+| 電池用コネクタ | J1 | JST（日本圧着端子製造） **S2B-PH-K-S(LF)(SN)** | 1個 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g112633/) |
+| リチウムポリマ電池 | —（J1に接続） | DATA POWER **DTP401525(PHR2)**／3.7 V・110 mAh | 1個 | [マルツオンライン](https://www.marutsu.co.jp/pc/i/836348/) |
+
 ## 組み立ての概要と注意点
 
 1. 基板に各部品とXIAOをはんだ付けします。
