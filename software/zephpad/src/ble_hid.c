@@ -1,4 +1,4 @@
-/* Report-mode BLE keyboard. No Boot Protocol or Consumer Control. */
+/* 通常のBLEキーボード機能（Reportモード）のみを実装します。BIOS用の簡易モードやメディアキーは非対応です。 */
 #include <zephyr/kernel.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/bluetooth/uuid.h>

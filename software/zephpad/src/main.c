@@ -69,7 +69,7 @@ static void input_cb(struct input_event *evt, void *user_data)
     if (voice) {
         atomic_set(&dictation_gate, !!evt->value);
     } else if (atomic_get(&dictation_gate)) {
-        return; /* Discard; never replay other input after dictation. */
+        return; /* 音声入力中の他キー操作は破棄し、終了後にまとめて送信しない。 */
     }
     if (k_msgq_put(&events, evt, K_NO_WAIT)) { atomic_set(&overflow, 1); }
 }
@@ -168,8 +168,8 @@ static void input_reset(void)
     atomic_clear(&dictation_gate);
     atomic_clear(&overflow);
 }
-/* Errors during shutdown remain awake and blink N times, then pause.
- * A failed shutdown must not be mistaken for successful System OFF. */
+/* 電源OFF処理でエラーが出た場合は、スリープせずLEDをN回点滅させて知らせます。
+ * 失敗を正常なSystem OFFと見間違えないようにするためです。 */
 static void power_error(unsigned int count)
 {
     for (;;) {
@@ -184,7 +184,7 @@ static void power_error(unsigned int count)
 static void disconnect_one(struct bt_conn *conn, void *data)
 {
     ARG_UNUSED(data);
-    bt_conn_disconnect(conn, 0x13); /* Remote User Terminated Connection */
+    bt_conn_disconnect(conn, 0x13); /* ユーザー操作による切断（0x13）を通知 */
 }
 
 static bool suspend_ok(const struct device *dev)
@@ -193,7 +193,7 @@ static bool suspend_ok(const struct device *dev)
     return err == 0 || err == -EALREADY;
 }
 
-/* Returns only when shutdown was cancelled; leave queued input intact. */
+/* System OFFが中止された場合のみ戻ります。このとき入力キューは消さずに残します。 */
 static void enter_system_off(const struct zp_power_sample *sample)
 {
     if (!all_released()) { return; }
@@ -221,14 +221,14 @@ static void enter_system_off(const struct zp_power_sample *sample)
     }
     if (atomic_get(&linked)) { power_error(1); }
 
-    /* Stop radio/host without erasing persistent bonds. */
+    /* 保存済みのペアリング情報は消さずに、BLEの電波とホスト機能だけ止めます。 */
     int err = bt_disable();
     if (err && err != -EALREADY) { power_error(2); }
     if (!suspend_ok(DEVICE_DT_GET(DT_NODELABEL(zephpad_encoder)))) { power_error(3); }
     if (!suspend_ok(DEVICE_DT_GET(DT_NODELABEL(zephpad_keys)))) { power_error(4); }
 
-    /* QDEC suspend may preserve DT pullups. Remove them explicitly: a
-     * stationary encoder contact must not draw current through a pullup. */
+    /* エンコーダ停止後もプルアップ抵抗が有効なままになる場合があるため明示的に切り離します。
+     * 接点が閉じた状態で止まっていても、ムダな待機電流が流れないようにするためです。 */
     const struct gpio_dt_spec encoder_pins[] = {
         GPIO_DT_SPEC_GET_BY_IDX(DT_NODELABEL(zephpad_encoder), gpios, 0),
         GPIO_DT_SPEC_GET_BY_IDX(DT_NODELABEL(zephpad_encoder), gpios, 1),
@@ -245,26 +245,26 @@ static void enter_system_off(const struct zp_power_sample *sample)
         }
     }
 
-    /* XIAO's external QSPI flash has a deep-power-down-capable driver.
-     * The standard board stores BLE settings in INTERNAL storage_partition. */
+    /* XIAO基板上の外付けQSPIフラッシュを省電力状態にします。
+     * （BLEのペアリング情報はマイコン内蔵フラッシュ側に保存されています） */
 #if DT_NODE_HAS_STATUS(DT_NODELABEL(p25q16h), okay) && defined(CONFIG_NORDIC_QSPI_NOR)
     const struct device *ext_flash = DEVICE_DT_GET(DT_NODELABEL(p25q16h));
     if (!device_is_ready(ext_flash) || !suspend_ok(ext_flash)) { power_error(6); }
 #endif
 
     gpio_pin_set_dt(&led, 0);
-    /* Only SW4 (D3/P0.29, active low with pullup) is armed as GPIO wake. */
+    /* 復帰ボタンとしてSW4（D3 / P0.29）だけを有効にします。 */
     if (gpio_pin_configure_dt(&keys[3], GPIO_INPUT) ||
         gpio_pin_interrupt_configure_dt(&keys[3], GPIO_INT_LEVEL_ACTIVE)) {
         power_error(7);
     }
-    /* A new SW4 press here can cause immediate reset/wake, which is correct. */
+    /* この直前にSW4が押された場合はすぐ復帰（リセット起動）しますが、正常な動作です。 */
     sys_poweroff();
 }
 
 static int handle_event(const struct input_event *e)
 {
-    /* HID modifiers: left Ctrl=1, Shift=2, Alt=4; Meh=7. */
+    /* 修飾キーのビット値：左Ctrl=1, 左Shift=2, 左Alt=4（3つ同時押しのMeh=7） */
     if (e->type == INPUT_EV_KEY) {
         if (e->code == INPUT_KEY_F3) {
             return e->value ? send_retry(0x07, 0x07) : send_retry(0, 0);
@@ -278,7 +278,7 @@ static int handle_event(const struct input_event *e)
         }
     } else if (e->type == INPUT_EV_REL && e->code == INPUT_REL_WHEEL) {
         int count = CLAMP(e->value * ZEPHPAD_ENCODER_SIGN, -16, 16);
-        uint8_t key = count > 0 ? 0x52 : 0x51; /* up / down */
+        uint8_t key = count > 0 ? 0x52 : 0x51; /* 上矢印 / 下矢印 */
         if (count < 0) { count = -count; }
         for (int i=0; i<count; i++) {
             if (atomic_get(&dictation_gate)) { break; }
@@ -296,7 +296,7 @@ int main(void)
     if (!device_is_ready(DEVICE_DT_GET(DT_NODELABEL(zephpad_keys))) ||
         !device_is_ready(DEVICE_DT_GET(DT_NODELABEL(zephpad_encoder)))) { fatal(); }
 
-    /* Explicit local recovery: SW1+SW2 held through reset for 2 seconds. */
+    /* ペアリング情報の手動削除：起動時にSW1+SW2を2秒間押し続けると消去します。 */
     bool erase_bonds = gpio_pin_get_dt(&keys[0]) == 1 && gpio_pin_get_dt(&keys[1]) == 1;
     if (erase_bonds) {
         for (int i=0; i<100; i++) {
@@ -324,7 +324,7 @@ int main(void)
             released_since = 0;
         }
         if (!armed && can_send) {
-            /* Startup/reconnect: all keys must be released for 50 ms. */
+            /* 起動・再接続直後は、すべてのキーが50ms離されていることを確認してから入力を受け付けます。 */
             if (!all_released()) {
                 released_since = 0;
             } else if (!released_since) {
@@ -344,9 +344,9 @@ int main(void)
             }
         }
 
-        /* Only main owns the clock and deadline. Callback activity is a
-         * generation counter, so an asynchronous update cannot underflow
-         * an unsigned elapsed-time subtraction and request immediate OFF. */
+        /* 時刻と無操作タイムアウトの判定はmain側だけで行います。
+         * コールバックからは操作回数（generation）だけを増やすことで、
+         * 非同期更新による経過時間のズレや誤った即OFFを防ぎます。 */
         struct zp_power_sample sample = {
             .generation = (uint32_t)atomic_get(&activity_generation),
             .linked = atomic_get(&linked) != 0,
@@ -358,7 +358,7 @@ int main(void)
         if (zp_power_due(&power, &sample, ZEPHPAD_AUTO_OFF,
                          ZEPHPAD_IDLE_OFF_MS, ZEPHPAD_OFFLINE_OFF_MS)) {
             enter_system_off(&sample);
-            /* New activity cancelled OFF; retain the event and start over. */
+            /* 新しい操作でSystem OFFが中止された場合は、その操作を残したままタイマーを数え直します。 */
             zp_power_postpone(&power, k_uptime_get());
         }
     }

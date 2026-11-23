@@ -26,7 +26,7 @@
         compatible = "gpio-qdec";
         gpios = <&gpio1 13 (GPIO_PULL_UP | GPIO_ACTIVE_HIGH)>,
                 <&gpio1 14 (GPIO_PULL_UP | GPIO_ACTIVE_HIGH)>;
-        /* EC12E24404A6: 24 detents / 24 pulses -> four AB edges per detent. */
+        /* EC12E24404A6は1周24クリック・24パルス仕様のため、1クリックあたり4変化で1回と数えます。 */
         steps-per-period = <4>;
         zephyr,axis = <INPUT_REL_WHEEL>;
         sample-time-us = <1000>;
@@ -40,7 +40,7 @@
     };
 };
 
-/* SPI2 shares D8/D9 with the encoder. */
+/* SPI2はエンコーダとD8/D9ピンが重なるため無効にします（他の未使用機能も停止）。 */
 &spi2 { status = "disabled"; };
 &uart0 { status = "disabled"; };
 &i2c1 { status = "disabled"; };
