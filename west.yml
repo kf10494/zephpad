@@ -1,0 +1,9 @@
+manifest:
+  self:
+    path: zephpad
+
+  projects:
+    - name: zephyr
+      url: https://github.com/zephyrproject-rtos/zephyr
+      revision: v4.4.1
+      import: true
